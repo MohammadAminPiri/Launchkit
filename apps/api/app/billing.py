@@ -116,10 +116,15 @@ def sync_subscription(org: Organization, subscription: stripe.Subscription) -> N
 
 def cancel_for_deleted_org(org: Organization) -> None:
     """Called just before an organization is deleted (see DELETE /me), and before
-    anything is committed. If this raises, the deletion is aborted.
+    anything is committed. If this raises, the deletion is aborted, so an
+    organization is never removed while its subscription keeps charging.
 
-    TODO(billing step): delete the Stripe customer here, which also cancels its
-    subscription. Until then this refuses, so an organization that has a Stripe
-    customer can never be deleted while its subscription keeps charging."""
-    if org.stripe_customer_id:
-        raise NotImplementedError("Stripe cleanup is not implemented yet")
+    Deleting the Stripe customer cancels its subscriptions immediately. Stripe
+    keeps the invoices it already issued (legal retention)."""
+    if org.stripe_customer_id is None:
+        return
+    try:
+        stripe_client().v1.customers.delete(org.stripe_customer_id)
+    except stripe.InvalidRequestError as exc:
+        if exc.code != "resource_missing":  # already deleted in Stripe: nothing left to cancel
+            raise
