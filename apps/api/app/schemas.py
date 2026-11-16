@@ -1,9 +1,10 @@
 """Request and response bodies. Inputs end in `In`, outputs in `Out`."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 # Shape check only; real proof of ownership is the verification email.
 # Lowercased here so every lookup and the unique index agree.
@@ -57,3 +58,19 @@ class MeOut(BaseModel):
     id: uuid.UUID
     email: str
     memberships: list[MembershipOut]
+
+
+class OrgOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)  # built straight from the ORM object
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    plan: str
+    subscription_status: str | None
+    current_period_end: datetime | None
+    cancel_at_period_end: bool
+
+
+class OrgUpdateIn(BaseModel):
+    name: OrgName

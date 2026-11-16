@@ -5,6 +5,7 @@ exercised too). Each test runs inside a transaction that is rolled back afterwar
 """
 
 import os
+import re
 
 from sqlalchemy import create_engine, make_url, text
 
@@ -73,3 +74,23 @@ def outbox(monkeypatch):
     sent = []
     monkeypatch.setattr(email, "send", lambda to, subject, body: sent.append((to, subject, body)))
     return sent
+
+
+@pytest.fixture
+def signup(client, outbox):
+    """signup("a@x.com") registers, verifies and signs in a user, and returns their
+    own TestClient (own cookie jar), so one test can act as several people.
+    `.org_id` is the id of the personal organization created at registration."""
+
+    def _signup(address: str, password: str = "correct horse battery") -> TestClient:
+        user = TestClient(app)
+        user.post("/api/auth/register", json={"email": address, "password": password})
+        token = re.search(r"token=(\S+)", outbox[-1][2]).group(1)
+        user.post("/api/auth/verify-email", json={"token": token})
+        assert user.post(
+            "/api/auth/login", json={"email": address, "password": password}
+        ).is_success
+        user.org_id = user.get("/api/me").json()["memberships"][0]["org_id"]
+        return user
+
+    return _signup

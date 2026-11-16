@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.models import User
+from app.models import Membership, Role, User
 from app.security import ACCESS_COOKIE, read_token
 
 # Keyed by client IP. Behind a proxy that IP comes from X-Forwarded-For, which uvicorn
@@ -43,3 +43,24 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if user is None:  # account deleted while the access token was still valid
         raise not_authenticated
     return user
+
+
+def get_membership(
+    org_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Membership:
+    """The caller's membership in the organization named in the path. Every
+    /orgs/{org_id}/... endpoint depends on this (or on require_owner), which is what
+    keeps tenants apart. Non-members get 404, the same as for an id that does not
+    exist, so organization ids cannot be probed."""
+    membership = db.get(Membership, (user.id, org_id))
+    if membership is None:
+        raise api_error(404, "org_not_found", "Organization not found.")
+    return membership
+
+
+def require_owner(membership: Membership = Depends(get_membership)) -> Membership:
+    if membership.role != Role.owner:
+        raise api_error(403, "owner_required", "Only an owner can do this.")
+    return membership
