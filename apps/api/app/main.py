@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.deps import check_origin, limiter
-from app.routers import auth, billing, me, orgs
+from app.routers import auth, billing, me, orgs, webhooks
 
 # Interactive docs are a dev convenience; they stay off in production.
 app = FastAPI(
@@ -62,3 +62,4 @@ api.include_router(me.router)
 api.include_router(orgs.router)
 api.include_router(billing.router)
 app.include_router(api)
+app.include_router(webhooks.router)

@@ -6,7 +6,11 @@ the Stripe subscription and is only ever written by `sync_subscription`, which i
 driven by webhooks (app/routers/webhooks.py). The plan is derived from that status.
 """
 
+from datetime import UTC, datetime
+
 import stripe
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.deps import api_error
@@ -63,6 +67,51 @@ def create_portal_url(org: Organization) -> str:
         params={"customer": org.stripe_customer_id, "return_url": BILLING_URL}
     )
     return session.url
+
+
+def verify_webhook(payload: bytes, signature: str | None) -> stripe.Event:
+    """Parse a webhook body, but only if Stripe signed it with our secret. Stripe's
+    check also rejects signatures older than 5 minutes (replayed requests)."""
+    if not settings.stripe_webhook_secret:
+        # An empty secret would make every forged signature computable.
+        raise api_error(503, "billing_not_configured", "Billing is not set up on this server.")
+    try:
+        return stripe.Webhook.construct_event(payload, signature, settings.stripe_webhook_secret)
+    except (ValueError, stripe.SignatureVerificationError) as exc:
+        raise api_error(400, "invalid_signature", "Webhook signature check failed.") from exc
+
+
+def handle_subscription_event(db: Session, event_object: dict) -> None:
+    """React to customer.subscription.created / updated / deleted. The caller commits.
+
+    The event is treated as a notification that something changed, not as the truth:
+    Stripe does not guarantee delivery order, so an old "active" can arrive after a
+    newer "canceled". We therefore fetch the subscription from Stripe and store its
+    state as of now, which makes the order of events irrelevant."""
+    org = db.scalar(
+        select(Organization)
+        .where(Organization.stripe_customer_id == event_object["customer"])
+        .with_for_update()  # events for one org are applied one at a time
+    )
+    if org is None:
+        return  # a customer this app did not create (shared Stripe account)
+    subscription = stripe_client().v1.subscriptions.retrieve(event_object["id"])
+    replaced = org.stripe_subscription_id not in (None, subscription.id)
+    if replaced and subscription.status in ENDED_STATUSES:
+        return  # late news about a previous subscription must not overwrite the current one
+    sync_subscription(org, subscription)
+
+
+def sync_subscription(org: Organization, subscription: stripe.Subscription) -> None:
+    """The only place that writes the org's subscription columns."""
+    items = subscription["items"].data  # ["items"]: .items is the dict method
+    ends = subscription.cancel_at or (items[0].current_period_end if items else None)
+    org.stripe_subscription_id = subscription.id
+    org.subscription_status = subscription.status
+    # The portal schedules a cancellation either as cancel_at_period_end or as an
+    # explicit cancel_at date, depending on the Stripe account's settings.
+    org.cancel_at_period_end = bool(subscription.cancel_at_period_end or subscription.cancel_at)
+    org.current_period_end = datetime.fromtimestamp(ends, UTC) if ends else None
 
 
 def cancel_for_deleted_org(org: Organization) -> None:
