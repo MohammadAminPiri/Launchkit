@@ -6,6 +6,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
+from app.models import Role
+
 # Shape check only; real proof of ownership is the verification email.
 # Lowercased here so every lookup and the unique index agree.
 Email = Annotated[
@@ -74,3 +76,13 @@ class OrgOut(BaseModel):
 
 class OrgUpdateIn(BaseModel):
     name: OrgName
+
+
+class MemberOut(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    role: Role
+
+
+class RoleIn(BaseModel):
+    role: Role
