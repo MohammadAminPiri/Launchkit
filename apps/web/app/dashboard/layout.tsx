@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 import { Select } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -12,6 +12,7 @@ import { leaveSession, SessionProvider, useSession } from "@/lib/session";
 const NAV = [
   { href: "/dashboard", label: "Overview" },
   { href: "/dashboard/team", label: "Team" },
+  { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/settings", label: "Settings" },
 ];
 
@@ -70,7 +71,8 @@ function Page({ children }: { children: ReactNode }) {
   const { org } = useSession();
   return (
     <div key={org.org_id} className="mx-auto grid max-w-3xl gap-6">
-      {children}
+      {/* Suspense: required by pages that read the URL with useSearchParams */}
+      <Suspense>{children}</Suspense>
     </div>
   );
 }
