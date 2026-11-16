@@ -15,6 +15,7 @@ os.environ["DATABASE_URL"] = _test_url.render_as_string(hide_password=False)
 os.environ["ENVIRONMENT"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789"
 os.environ["APP_URL"] = "http://testserver"
+os.environ["AUTH_RATE_LIMIT"] = "10/minute"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

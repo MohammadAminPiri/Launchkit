@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     email_from: str = "LaunchKit <no-reply@localhost>"
 
+    # Per client IP, on register, login, resend, forgot and reset. Format: "10/minute".
+    auth_rate_limit: str = "10/minute"
     # shortcut: in-memory counters are per worker process, set redis://host:6379
     # before running more than one worker.
     rate_limit_storage_uri: str = "memory://"

@@ -15,7 +15,7 @@ from app.security import ACCESS_COOKIE, read_token
 # Keyed by client IP. Behind a proxy that IP comes from X-Forwarded-For, which uvicorn
 # only trusts from the addresses in FORWARDED_ALLOW_IPS (see .env.example).
 limiter = Limiter(key_func=get_remote_address, storage_uri=settings.rate_limit_storage_uri)
-AUTH_LIMIT = "10/minute"
+AUTH_LIMIT = settings.auth_rate_limit
 
 
 def api_error(status: int, code: str, message: str) -> HTTPException:
