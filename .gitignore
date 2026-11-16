@@ -1,0 +1,11 @@
+.DS_Store
+.env
+
+# python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# node (apps/web has its own .gitignore for Next.js output)
+node_modules/
