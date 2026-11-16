@@ -1,0 +1,59 @@
+"""Request and response bodies. Inputs end in `In`, outputs in `Out`."""
+
+import uuid
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
+
+# Shape check only; real proof of ownership is the verification email.
+# Lowercased here so every lookup and the unique index agree.
+Email = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        to_lower=True,
+        max_length=320,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    ),
+]
+# The upper bound keeps argon2 from being fed megabytes.
+Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+OrgName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class RegisterIn(BaseModel):
+    email: Email
+    password: Password
+    org_name: OrgName | None = None
+
+
+class LoginIn(BaseModel):
+    email: Email
+    password: Annotated[str, StringConstraints(max_length=128)]
+
+
+class EmailIn(BaseModel):
+    email: Email
+
+
+class TokenIn(BaseModel):
+    token: str
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    password: Password
+
+
+class MembershipOut(BaseModel):
+    org_id: uuid.UUID
+    name: str
+    slug: str
+    role: str
+    plan: str
+
+
+class MeOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    memberships: list[MembershipOut]

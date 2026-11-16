@@ -1,4 +1,7 @@
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
+
+DEV_SECRET_KEY = "dev-only-secret-key-change-me-in-production-0000"
 
 
 class Settings(BaseSettings):
@@ -7,9 +10,44 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str
 
+    # Signs access tokens and email links. Rotating it logs everyone out.
+    secret_key: str = Field(min_length=32)
+    # Public URL of the web app: used in email links, the CSRF origin check, and
+    # to decide whether cookies get the Secure flag (https only).
+    app_url: str = "http://localhost:3000"
+    # Extra browser origins allowed to call the API (comma separated). Empty for the
+    # default single-origin deploy.
+    cors_origins: str = ""
+
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = False
+    email_from: str = "LaunchKit <no-reply@localhost>"
+
+    # shortcut: in-memory counters are per worker process, set redis://host:6379
+    # before running more than one worker.
+    rate_limit_storage_uri: str = "memory://"
+
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.app_url.startswith("https://")
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        extra = [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+        return [self.app_url.rstrip("/"), *extra]
+
+    @model_validator(mode="after")
+    def _no_dev_secret_in_production(self):
+        if self.is_production and self.secret_key == DEV_SECRET_KEY:
+            raise ValueError("SECRET_KEY is still the development default")
+        return self
 
 
 settings = Settings()

@@ -1,9 +1,15 @@
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
+from app.deps import check_origin, limiter
+from app.routers import auth, me
 
 # Interactive docs are a dev convenience; they stay off in production.
 app = FastAPI(
@@ -12,8 +18,37 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None if settings.is_production else "/api/openapi.json",
 )
+app.state.limiter = limiter  # slowapi looks the limiter up here
 
-api = APIRouter(prefix="/api")
+# Only needed when the web app is served from a different origin than the API.
+if len(settings.allowed_origins) > 1:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["Content-Type"],
+    )
+
+
+def _error(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"detail": {"code": code, "message": message}}, status_code=status)
+
+
+@app.exception_handler(RateLimitExceeded)
+def rate_limited(request: Request, exc: RateLimitExceeded) -> JSONResponse:
+    return _error(429, "rate_limited", "Too many attempts. Wait a minute and try again.")
+
+
+@app.exception_handler(RequestValidationError)
+def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Same error shape as everything else; reports the first invalid field."""
+    first = exc.errors()[0]
+    return _error(422, "validation_error", f"{first['loc'][-1]}: {first['msg']}")
+
+
+# Every router under /api goes through the CSRF origin check.
+api = APIRouter(prefix="/api", dependencies=[Depends(check_origin)])
 
 
 @api.get("/health")
@@ -22,4 +57,6 @@ def health(db: Session = Depends(get_db)) -> dict[str, str]:
     return {"status": "ok"}
 
 
+api.include_router(auth.router)
+api.include_router(me.router)
 app.include_router(api)

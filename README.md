@@ -26,4 +26,6 @@ docker compose up
 docker compose run --rm api pytest          # backend tests (uses a separate *_test database)
 docker compose run --rm api ruff check .    # backend lint
 docker compose run --rm web npm run lint    # frontend lint
+docker compose run --rm web npm test        # frontend unit tests
+(cd apps/web && npm ci && npx playwright install chromium && npm run e2e)   # browser test, needs the stack running
 ```

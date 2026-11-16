@@ -26,6 +26,9 @@ docker compose run --rm api alembic revision --autogenerate -m "add x"   # new m
 docker compose run --rm api alembic check           # models and migrations agree
 docker compose run --rm web npm run lint
 docker compose run --rm web npm run typecheck
+docker compose run --rm web npm test                # Vitest unit tests (*.test.ts next to the code)
+docker compose up -d --build -V web                 # after changing package.json (renews node_modules)
+(cd apps/web && npm run e2e)                        # Playwright, on the host, against the running stack
 ```
 
 ## Architecture decisions
@@ -43,12 +46,89 @@ docker compose run --rm web npm run typecheck
 - **Configuration** is environment variables only, declared in `apps/api/app/config.py`.
   Every new variable must also be added to `.env.example` with a comment.
 
+## Auth (apps/api/app/routers/auth.py, security.py, deps.py)
+
+- **Two httpOnly cookies.** `access_token` is a 15 minute JWT sent with every request.
+  `refresh_token` is a 30 day random value, sent only to `/api/auth/*`, stored as a sha256
+  hash in `refresh_tokens`.
+- **Rotation.** `POST /auth/refresh` marks the presented token used and issues a new one in
+  the same `family_id`. A used token presented again revokes the whole family.
+- **Email links are JWTs with a purpose** in the `aud` claim (`verify`, `reset`), made with
+  `make_token` and checked with `read_token`. A token for one purpose fails for any other.
+  Reset tokens also carry a fingerprint of the current password hash, so they are single-use.
+- **No account enumeration.** Register, resend and forgot-password always return 202. Login
+  checks the password before the verified flag. Keep this property when changing them.
+- **Protect an endpoint** with `user: User = Depends(get_current_user)`.
+- **Errors** are raised with `api_error(status, "snake_case_code", "Message for the user.")`.
+  The frontend shows `message` and may branch on `code`.
+- **CSRF.** Every router included in `api` (main.py) gets `check_origin`. Never add a
+  state-changing GET.
+- **Rate limits.** Add `@limiter.limit(AUTH_LIMIT)` under the route decorator; the endpoint
+  must take `request: Request`.
+
 ## Tests
 
 Backend tests hit a real Postgres database named `<db>_test`, created and migrated once
 per run. Use the `client` and `db` fixtures from `apps/api/tests/conftest.py`; each test
 runs in a transaction that is rolled back, so tests never see each other's data.
 
-## Worked examples
+Outgoing email is captured by the `outbox` fixture (a list of `(to, subject, body)`); rate
+limiting is off unless a test sets `limiter.enabled = True`.
 
-Added as each pattern is first built: endpoint, form, page.
+## Worked example: add an endpoint
+
+Copy `forgot_password` in `apps/api/app/routers/auth.py`. The steps:
+
+1. Request/response models go in `app/schemas.py` (`SomethingIn`, `SomethingOut`). Reuse
+   the `Email` and `Password` types.
+2. Add the function to the matching router in `app/routers/`. A new router file must be
+   included in `app/main.py` with `api.include_router(...)`.
+3. Take `db: Session = Depends(get_db)`, and `user: User = Depends(get_current_user)` if it
+   needs a signed-in user. Call `db.commit()` when done.
+4. Raise `api_error(...)` for expected failures. Send email with
+   `background.add_task(email.send, to, subject, body)`.
+5. Add a test in `apps/api/tests/` using the `client` fixture.
+
+```python
+@router.post("/forgot-password", status_code=202)
+@limiter.limit(AUTH_LIMIT)
+def forgot_password(
+    request: Request, body: EmailIn, background: BackgroundTasks, db: Session = Depends(get_db)
+) -> None:
+    user = _user_by_email(db, body.email)
+    if user is None:
+        return
+    background.add_task(email.send, user.email, "Reset your password", "...")
+```
+
+## Worked example: add a form
+
+Copy `apps/web/app/(auth)/forgot-password/page.tsx`. The pieces:
+
+- `useSubmit` (`lib/use-submit.ts`) gives `onSubmit`, `error`, `pending`. Its callback
+  receives the form's named fields as an object.
+- `api(path, { body })` (`lib/api.ts`) is the only way to call the backend. It throws
+  `ApiError` with the server's `code` and `message`.
+- `<Field label name ... />` and `<FormError error={error} />` (`components/field.tsx`).
+- Validation is native HTML attributes (`required`, `type="email"`, `minLength`). The API
+  validates again; do not add a client-side schema library.
+
+```tsx
+const { onSubmit, error, pending } = useSubmit(async (fields) => {
+  await api("/auth/forgot-password", { body: fields });
+  setSent(true);
+});
+
+<form onSubmit={onSubmit} className="grid gap-4">
+  <Field label="Email" name="email" type="email" autoComplete="email" required />
+  <FormError error={error} />
+  <Button type="submit" disabled={pending}>Send reset link</Button>
+</form>
+```
+
+Pages that read the URL with `useSearchParams` must sit under a `<Suspense>` boundary
+(the `(auth)` layout provides one).
+
+## Worked example: add a page
+
+Added with the dashboard shell in the organizations step.

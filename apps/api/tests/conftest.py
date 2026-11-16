@@ -13,6 +13,8 @@ _dev_url = make_url(os.environ["DATABASE_URL"])
 _test_url = _dev_url.set(database=f"{_dev_url.database}_test")
 os.environ["DATABASE_URL"] = _test_url.render_as_string(hide_password=False)
 os.environ["ENVIRONMENT"] = "test"
+os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789"
+os.environ["APP_URL"] = "http://testserver"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -20,7 +22,9 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app import email  # noqa: E402
 from app.db import engine, get_db  # noqa: E402
+from app.deps import limiter  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -51,3 +55,20 @@ def client(db):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_rate_limit():
+    """Rate limiting is off unless a test turns it on."""
+    limiter.enabled = False
+    yield
+    limiter.enabled = False
+    limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch):
+    """Captures outgoing email as (to, subject, body) tuples instead of using SMTP."""
+    sent = []
+    monkeypatch.setattr(email, "send", lambda to, subject, body: sent.append((to, subject, body)))
+    return sent
