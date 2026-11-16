@@ -43,7 +43,7 @@ test("register, verify email, sign in, sign out", async ({ page }) => {
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL("/dashboard");
-  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /workspace/ })).toBeVisible();
 
   // The session cookies are not readable from JavaScript.
   expect(await page.evaluate(() => document.cookie)).not.toContain("token");

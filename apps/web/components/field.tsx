@@ -21,3 +21,13 @@ export function FormError({ error }: { error: ApiError | null }) {
     </p>
   ) : null;
 }
+
+/** A native <select> styled to sit next to the shadcn inputs. */
+export function Select({ className = "", ...props }: ComponentProps<"select">) {
+  return (
+    <select
+      className={`h-9 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 ${className}`}
+      {...props}
+    />
+  );
+}
