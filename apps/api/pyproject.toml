@@ -43,4 +43,8 @@ extend-immutable-calls = ["fastapi.Depends"]
 testpaths = ["tests"]
 pythonpath = ["."]
 # slowapi still calls an asyncio helper that Python 3.16 removes; revisit before upgrading.
-filterwarnings = ["ignore:.*iscoroutinefunction.*:DeprecationWarning:slowapi"]
+filterwarnings = [
+    "ignore:.*iscoroutinefunction.*:DeprecationWarning:slowapi",
+    # SQLAlchemy warnings usually point at a real ORM mistake; fail the test.
+    "error::sqlalchemy.exc.SAWarning",
+]

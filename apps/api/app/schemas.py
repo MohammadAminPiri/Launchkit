@@ -48,6 +48,10 @@ class ResetPasswordIn(BaseModel):
     password: Password
 
 
+class PasswordIn(BaseModel):
+    password: Annotated[str, StringConstraints(max_length=128)]
+
+
 class MembershipOut(BaseModel):
     org_id: uuid.UUID
     name: str
