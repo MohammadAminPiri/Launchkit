@@ -14,6 +14,7 @@ ACCESS_TTL = timedelta(minutes=15)
 REFRESH_TTL = timedelta(days=30)
 VERIFY_TTL = timedelta(days=2)
 RESET_TTL = timedelta(minutes=30)
+INVITE_TTL = timedelta(days=7)
 
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"

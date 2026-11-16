@@ -2,15 +2,29 @@
 organization in the path through get_membership / require_owner (app/deps.py)."""
 
 import uuid
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import email
+from app.config import settings
 from app.db import get_db
-from app.deps import api_error, get_membership, require_owner
-from app.models import Membership, Organization, Role, User
-from app.schemas import MemberOut, OrgOut, OrgUpdateIn, RoleIn
+from app.deps import api_error, get_current_user, get_membership, require_owner
+from app.models import Invite, Membership, Organization, Role, User
+from app.schemas import (
+    InviteAcceptedOut,
+    InviteIn,
+    InviteOut,
+    MemberOut,
+    OrgOut,
+    OrgUpdateIn,
+    RoleIn,
+    TokenIn,
+)
+from app.security import INVITE_TTL, make_token, read_token
 
 router = APIRouter(tags=["orgs"])
 
@@ -110,3 +124,101 @@ def remove_member(
         ensure_another_owner(db, actor.organization_id, user_id)
     db.delete(target)
     db.commit()
+
+
+# --- invites ---
+# The emailed token carries nothing but the invite's id. Whether the invite still
+# works is decided by its database row at the moment it is accepted.
+
+
+@router.get("/orgs/{org_id}/invites", response_model=list[InviteOut])
+def list_invites(actor: Membership = Depends(require_owner), db: Session = Depends(get_db)):
+    """Pending invites, including expired ones (so the owner can see and revoke them)."""
+    return db.scalars(
+        select(Invite)
+        .where(Invite.organization_id == actor.organization_id, Invite.accepted_at.is_(None))
+        .order_by(Invite.created_at)
+    ).all()
+
+
+@router.post("/orgs/{org_id}/invites", status_code=201, response_model=InviteOut)
+def create_invite(
+    body: InviteIn,
+    background: BackgroundTasks,
+    actor: Membership = Depends(require_owner),
+    db: Session = Depends(get_db),
+):
+    already_member = db.scalar(
+        select(Membership.user_id)
+        .join(User, User.id == Membership.user_id)
+        .where(Membership.organization_id == actor.organization_id, User.email == body.email)
+    )
+    if already_member:
+        raise api_error(409, "already_member", "That person is already a member.")
+    invite = Invite(
+        organization_id=actor.organization_id,
+        email=body.email,
+        role=body.role,
+        invited_by=actor.user_id,
+        expires_at=datetime.now(UTC) + INVITE_TTL,
+    )
+    db.add(invite)
+    try:
+        db.commit()
+    except IntegrityError as exc:  # unique index: one pending invite per email per org
+        db.rollback()
+        raise api_error(
+            409, "already_invited", "That email already has a pending invite. Revoke it first."
+        ) from exc
+    token = make_token("invite", invite.id, INVITE_TTL)
+    background.add_task(
+        email.send,
+        invite.email,
+        f"You are invited to {actor.organization.name}",
+        f"{actor.user.email} invited you to join {actor.organization.name} on LaunchKit.\n\n"
+        f"Accept the invitation (valid for 7 days):\n"
+        f"{settings.app_url}/invite?token={token}\n\n"
+        f"You need an account with this email address ({invite.email}) to accept.",
+    )
+    return invite
+
+
+@router.delete("/orgs/{org_id}/invites/{invite_id}", status_code=204)
+def revoke_invite(
+    invite_id: uuid.UUID,
+    actor: Membership = Depends(require_owner),
+    db: Session = Depends(get_db),
+) -> None:
+    """Deleting the row is the revocation: the emailed link stops working at once."""
+    invite = db.get(Invite, invite_id)
+    if invite is None or invite.organization_id != actor.organization_id or invite.accepted_at:
+        raise api_error(404, "invite_not_found", "Invite not found.")
+    db.delete(invite)
+    db.commit()
+
+
+@router.post("/invites/accept")
+def accept_invite(
+    body: TokenIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> InviteAcceptedOut:
+    claims = read_token("invite", body.token)
+    # FOR UPDATE: two simultaneous accepts of one invite are handled one at a time.
+    invite = (
+        db.scalar(select(Invite).where(Invite.id == uuid.UUID(claims["sub"])).with_for_update())
+        if claims
+        else None
+    )
+    # Missing row = revoked. All three cases look the same to the caller.
+    if invite is None or invite.accepted_at or invite.expires_at <= datetime.now(UTC):
+        raise api_error(410, "invite_invalid", "This invitation is no longer valid.")
+    if invite.email != user.email:
+        raise api_error(
+            403, "invite_email_mismatch", "This invitation was sent to a different email address."
+        )
+    if db.get(Membership, (user.id, invite.organization_id)) is None:
+        db.add(
+            Membership(user_id=user.id, organization_id=invite.organization_id, role=invite.role)
+        )
+    invite.accepted_at = datetime.now(UTC)
+    db.commit()
+    return InviteAcceptedOut(org_id=invite.organization_id)

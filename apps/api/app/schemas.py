@@ -86,3 +86,21 @@ class MemberOut(BaseModel):
 
 class RoleIn(BaseModel):
     role: Role
+
+
+class InviteIn(BaseModel):
+    email: Email
+    role: Role = Role.member
+
+
+class InviteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    role: Role
+    expires_at: datetime
+
+
+class InviteAcceptedOut(BaseModel):
+    org_id: uuid.UUID
