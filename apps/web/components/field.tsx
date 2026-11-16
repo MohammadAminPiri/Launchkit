@@ -1,14 +1,22 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useId } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ApiError } from "@/lib/api";
 
-/** A labelled input. `name` doubles as the id and as the key useSubmit reports. */
-export function Field({ label, name, ...props }: ComponentProps<typeof Input> & { label: string; name: string }) {
+/**
+ * A labelled input. `name` is the key useSubmit reports. The id is generated, not
+ * derived from the name: Next.js keeps the previous page in the DOM (hidden), so two
+ * forms with an "email" field can exist at once and fixed ids would collide.
+ */
+export function Field({
+  label,
+  ...props
+}: ComponentProps<typeof Input> & { label: string; name: string }) {
+  const id = useId();
   return (
     <div className="grid gap-2">
-      <Label htmlFor={name}>{label}</Label>
-      <Input id={name} name={name} {...props} />
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} {...props} />
     </div>
   );
 }

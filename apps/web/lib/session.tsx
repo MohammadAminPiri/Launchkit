@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -43,19 +42,26 @@ function rememberedOrg(): string | null {
 }
 
 /**
+ * Go to /login with a full page load, not a client-side navigation. Next.js keeps
+ * visited pages mounted in the background; a full load throws all of that away, so
+ * nothing from this session (names, team lists) can flash up for the next person
+ * who signs in on the same browser tab. Use this for sign out and account deletion.
+ */
+export function leaveSession() {
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- full load is the point
+  window.location.assign("/login");
+}
+
+/**
  * Wraps the dashboard. Loads the signed-in user once and sends visitors without a
  * session to /login. This is a convenience for the UI only: the API enforces
  * authentication and organization membership on every request.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [orgId, setOrgId] = useState<string | null>(null);
 
-  const reload = useCallback(
-    () => api<Me>("/me").then(setMe, () => router.replace("/login")),
-    [router],
-  );
+  const reload = useCallback(() => api<Me>("/me").then(setMe, leaveSession), []);
   useEffect(() => {
     reload();
   }, [reload]);

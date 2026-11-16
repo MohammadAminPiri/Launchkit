@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Select } from "@/components/field";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { SessionProvider, useSession } from "@/lib/session";
+import { leaveSession, SessionProvider, useSession } from "@/lib/session";
 
 // Add a dashboard page: create app/dashboard/<name>/page.tsx and list it here.
 const NAV = [
@@ -18,11 +18,10 @@ const NAV = [
 function Sidebar() {
   const { me, org, selectOrg } = useSession();
   const pathname = usePathname();
-  const router = useRouter();
 
   async function signOut() {
     await api("/auth/logout", { method: "POST" });
-    router.replace("/login");
+    leaveSession();
   }
 
   return (
@@ -65,13 +64,24 @@ function Sidebar() {
   );
 }
 
+// Keyed by organization: switching org remounts the page, so nothing loaded for the
+// previous organization can stay on screen.
+function Page({ children }: { children: ReactNode }) {
+  const { org } = useSession();
+  return (
+    <div key={org.org_id} className="mx-auto grid max-w-3xl gap-6">
+      {children}
+    </div>
+  );
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
       <div className="flex flex-1 flex-col md:flex-row">
         <Sidebar />
         <main className="flex-1 p-6 md:p-10">
-          <div className="mx-auto grid max-w-3xl gap-6">{children}</div>
+          <Page>{children}</Page>
         </main>
       </div>
     </SessionProvider>
