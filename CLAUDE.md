@@ -66,6 +66,30 @@ docker compose up -d --build -V web                 # after changing package.jso
 - **Rate limits.** Add `@limiter.limit(AUTH_LIMIT)` under the route decorator; the endpoint
   must take `request: Request`.
 
+## Organizations and roles (apps/api/app/routers/orgs.py, me.py, deps.py)
+
+- **Tenant isolation is two dependencies.** Every `/orgs/{org_id}/...` endpoint takes
+  `Depends(get_membership)` (any member) or `Depends(require_owner)`. Non-members get 404.
+  Always filter queries by `membership.organization_id`, never by an id from the body.
+- **An organization always has an owner.** Before demoting or removing an owner call
+  `lock_org(db, org_id)` and then `ensure_another_owner(db, org_id, user_id)`.
+- **Invite tokens carry only the invite id.** `accept_invite` decides from the row:
+  missing (revoked), accepted or expired gives 410.
+- **Account deletion** (`DELETE /me`) deletes organizations where the user is the only
+  member and calls `billing.cancel_for_deleted_org(org)` for each one first.
+
+## Frontend rules (apps/web)
+
+- **Assume a page you navigated away from is still mounted.** With `cacheComponents`,
+  Next.js hides the previous page instead of unmounting it and restores it with its state.
+  So: never use fixed element ids (`Field` generates them), let `useSubmit` clear forms,
+  and call `leaveSession()` (full page load) whenever the signed-in user changes.
+- **The dashboard reads the session with `useSession()`** (`lib/session.tsx`): `me`, the
+  current `org` (with `role` and `plan`), `selectOrg`, `reload`. Hiding a button for
+  non-owners is cosmetic; the API is what enforces it.
+- **Browser tests** use `field(page, label)` from `e2e/helpers.ts`, not `page.getByLabel`,
+  for the same hidden-page reason.
+
 ## Tests
 
 Backend tests hit a real Postgres database named `<db>_test`, created and migrated once
@@ -129,6 +153,41 @@ const { onSubmit, error, pending } = useSubmit(async (fields) => {
 Pages that read the URL with `useSearchParams` must sit under a `<Suspense>` boundary
 (the `(auth)` layout provides one).
 
-## Worked example: add a page
+## Worked example: add a dashboard page
 
-Added with the dashboard shell in the organizations step.
+Copy `apps/web/app/dashboard/team/page.tsx`. The steps:
+
+1. Create `app/dashboard/<name>/page.tsx` starting with `"use client"`.
+2. Add `{ href: "/dashboard/<name>", label: "..." }` to `NAV` in `app/dashboard/layout.tsx`.
+   The layout already provides the sidebar, the session and the page width.
+3. Read `const { me, org, reload } = useSession()`. Build API paths from `org.org_id`.
+4. Load data with `useApi<T>(path)` (`lib/use-api.ts`); pass `null` to skip a request the
+   user is not allowed to make.
+5. Change data with `api(path, { method, body })`, then call the `reload()` of whatever
+   it affected. Show errors with `<FormError error={...} />`.
+6. Return a fragment: an `<h1>` followed by `<Card>` sections.
+
+```tsx
+"use client";
+
+export default function TeamPage() {
+  const { org } = useSession();
+  const members = useApi<Member[]>(`/orgs/${org.org_id}/members`);
+
+  return (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight">Team</h1>
+      <FormError error={members.error} />
+      <Card>
+        <CardContent>
+          <ul className="divide-y">
+            {members.data?.map((member) => (
+              <li key={member.user_id} className="py-3">{member.email}</li>
+            ))}
+          </ul>
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+```
