@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.deps import check_origin, limiter
-from app.routers import auth, me, orgs
+from app.routers import auth, billing, me, orgs
 
 # Interactive docs are a dev convenience; they stay off in production.
 app = FastAPI(
@@ -60,4 +60,5 @@ def health(db: Session = Depends(get_db)) -> dict[str, str]:
 api.include_router(auth.router)
 api.include_router(me.router)
 api.include_router(orgs.router)
+api.include_router(billing.router)
 app.include_router(api)

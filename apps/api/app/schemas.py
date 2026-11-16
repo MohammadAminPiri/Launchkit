@@ -108,3 +108,7 @@ class InviteOut(BaseModel):
 
 class InviteAcceptedOut(BaseModel):
     org_id: uuid.UUID
+
+
+class UrlOut(BaseModel):
+    url: str

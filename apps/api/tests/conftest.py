@@ -6,6 +6,7 @@ exercised too). Each test runs inside a transaction that is rolled back afterwar
 
 import os
 import re
+from types import SimpleNamespace
 
 from sqlalchemy import create_engine, make_url, text
 
@@ -17,6 +18,9 @@ os.environ["ENVIRONMENT"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789"
 os.environ["APP_URL"] = "http://testserver"
 os.environ["AUTH_RATE_LIMIT"] = "10/minute"
+os.environ["STRIPE_SECRET_KEY"] = "sk_test_fake"
+os.environ["STRIPE_WEBHOOK_SECRET"] = "whsec_test_fake"
+os.environ["STRIPE_PRICE_ID_PRO"] = "price_pro_fake"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -24,7 +28,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app import email  # noqa: E402
+from app import billing, email  # noqa: E402
 from app.db import engine, get_db  # noqa: E402
 from app.deps import limiter  # noqa: E402
 from app.main import app  # noqa: E402
@@ -94,3 +98,49 @@ def signup(client, outbox):
         return user
 
     return _signup
+
+
+class FakeStripe:
+    """Stands in for stripe.StripeClient. Records every call as (name, params) in
+    `.calls`; tests set `.subscription` to what subscriptions.retrieve should return.
+    No test ever reaches the real Stripe API."""
+
+    def __init__(self):
+        self.calls = []
+        self.subscription = None
+        resource = self._resource
+        self.v1 = SimpleNamespace(
+            customers=SimpleNamespace(
+                create=resource("customers.create", id="cus_fake"),
+                delete=resource("customers.delete"),
+            ),
+            checkout=SimpleNamespace(
+                sessions=SimpleNamespace(
+                    create=resource("checkout.create", url="https://checkout.stripe.test/pay")
+                )
+            ),
+            billing_portal=SimpleNamespace(
+                sessions=SimpleNamespace(
+                    create=resource("portal.create", url="https://billing.stripe.test/portal")
+                )
+            ),
+            subscriptions=SimpleNamespace(retrieve=self._retrieve),
+        )
+
+    def _resource(self, name, **result):
+        def call(*args, params=None, options=None):
+            self.calls.append((name, params if params is not None else args))
+            return SimpleNamespace(**result)
+
+        return call
+
+    def _retrieve(self, subscription_id, params=None, options=None):
+        self.calls.append(("subscriptions.retrieve", subscription_id))
+        return self.subscription
+
+
+@pytest.fixture(autouse=True)
+def fake_stripe(monkeypatch):
+    fake = FakeStripe()
+    monkeypatch.setattr(billing, "stripe_client", lambda: fake)
+    return fake

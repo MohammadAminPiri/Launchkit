@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     smtp_starttls: bool = False
     email_from: str = "LaunchKit <no-reply@localhost>"
 
+    # Stripe. Leave empty to run without billing: the billing endpoints then answer
+    # 503 billing_not_configured and everything else works.
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_id_pro: str = ""
+
     # Per client IP, on register, login, resend, forgot and reset. Format: "10/minute".
     auth_rate_limit: str = "10/minute"
     # shortcut: in-memory counters are per worker process, set redis://host:6379
