@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Field, FormError } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -11,13 +11,17 @@ import { useSubmit } from "@/lib/use-submit";
 
 export default function LoginPage() {
   const router = useRouter();
+  // Where to go after signing in (e.g. back to an invitation). Only same-site paths
+  // are accepted, so a crafted link cannot send a user to another website.
+  const next = useSearchParams().get("next") ?? "";
+  const destination = /^\/[^/\\]/.test(next) ? next : "/dashboard";
   const [email, setEmail] = useState("");
   const [resent, setResent] = useState(false);
   const { onSubmit, error, pending } = useSubmit(async (fields) => {
     setEmail(fields.email);
     setResent(false);
     await api("/auth/login", { body: fields });
-    router.push("/dashboard");
+    router.push(destination);
   });
 
   async function resend() {
