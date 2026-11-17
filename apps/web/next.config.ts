@@ -7,6 +7,9 @@ const apiUrl = process.env.API_INTERNAL_URL ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Development only. The default spot (bottom-left) is where the dashboard sidebar
+  // has its Sign out button; when the badge expands there it swallows the click.
+  devIndicators: { position: "bottom-right" },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
