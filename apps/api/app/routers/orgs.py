@@ -95,10 +95,12 @@ def list_members(
     return [MemberOut(user_id=r.user_id, email=r.email, role=r.role) for r in rows]
 
 
-def _csv_cell(value: str) -> str:
-    """Spreadsheet apps run cells starting with = + - @ as formulas. An email address
-    may legally start with one of them, so such cells are prefixed with a quote."""
-    return f"'{value}" if value[:1] in ("=", "+", "-", "@") else value
+def csv_cell(value: str) -> str:
+    """Make a value safe to open in a spreadsheet. Excel, Sheets and LibreOffice treat
+    a cell starting with = + - @ (or a tab / carriage return) as a formula, which can
+    run commands or leak data (CSV injection). Such cells get a leading single quote,
+    which those programs show as plain text. Use this for every user-supplied cell."""
+    return f"'{value}" if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
 
 
 @router.get("/orgs/{org_id}/members/export.csv")
@@ -110,7 +112,7 @@ def export_members(
     writer = csv.writer(out)
     writer.writerow(["email", "role"])
     for member in list_members(membership, db):
-        writer.writerow([_csv_cell(member.email), member.role.value])
+        writer.writerow([csv_cell(member.email), member.role.value])
     return Response(
         out.getvalue(),
         media_type="text/csv",

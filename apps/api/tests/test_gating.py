@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.models import Membership, Organization, Role, User
+from app.routers.orgs import csv_cell
 
 
 def _export(user, org_id=None):
@@ -77,3 +78,33 @@ def test_the_plan_belongs_to_the_org_not_the_user(signup, db):
     # A lapsed subscription locks the feature on the very next request.
     _set_status(db, ada.org_id, "canceled")
     assert _export(ada).status_code == 402
+
+
+@pytest.mark.parametrize("first", ["=", "+", "-", "@", "\t", "\r"])
+def test_csv_cells_that_look_like_formulas_are_neutralised(first):
+    dangerous = f"{first}SUM(1+1)@example.com"
+    assert csv_cell(dangerous) == "'" + dangerous
+
+
+@pytest.mark.parametrize("value", ["ada@example.com", "a=b@example.com", "x+tag@example.com", ""])
+def test_ordinary_csv_cells_are_left_alone(value):
+    assert csv_cell(value) == value
+
+
+def test_export_escapes_every_formula_prefix_an_email_can_start_with(signup, db):
+    """End to end through the endpoint, for the three prefixes a valid address can
+    begin with (an address cannot start with @)."""
+    ada = signup("ada@example.com")
+    for address in ("=cmd@example.com", "+cmd@example.com", "-cmd@example.com"):
+        member = signup(address)
+        member_id = member.get("/api/me").json()["id"]
+        db.add(Membership(user_id=member_id, organization_id=ada.org_id, role=Role.member))
+    _set_status(db, ada.org_id, "active")
+
+    _, *rows = _export(ada).text.splitlines()
+    assert sorted(rows) == [
+        "'+cmd@example.com,member",
+        "'-cmd@example.com,member",
+        "'=cmd@example.com,member",
+        "ada@example.com,owner",
+    ]
