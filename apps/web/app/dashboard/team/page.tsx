@@ -1,9 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Field, FormError, Select } from "@/components/field";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
@@ -37,6 +45,18 @@ export default function TeamPage() {
     await reloadSession(); // my own role, or my membership, may have changed
   }
 
+  /** Pro feature. The API enforces the plan (402); the UI only decides what to offer. */
+  async function exportCsv() {
+    setActionError(null);
+    try {
+      await api("/me"); // renews an expired session first; a file download cannot retry
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- file download, not a page
+      window.location.assign(`/api${base}/members/export.csv`);
+    } catch (e) {
+      setActionError(e as ApiError);
+    }
+  }
+
   const invite = useSubmit(async (fields) => {
     await api(`${base}/invites`, { body: fields });
     invites.reload();
@@ -50,6 +70,18 @@ export default function TeamPage() {
       <Card>
         <CardHeader>
           <CardTitle>Members</CardTitle>
+          <CardAction>
+            {org.plan === "pro" ? (
+              <Button variant="outline" size="sm" onClick={exportCsv}>
+                Export CSV
+              </Button>
+            ) : (
+              // Locked state for a paid feature: say what it is and where to get it.
+              <Button asChild variant="outline" size="sm">
+                <Link href="/dashboard/billing">Export CSV (Pro plan)</Link>
+              </Button>
+            )}
+          </CardAction>
         </CardHeader>
         <CardContent>
           <ul className="divide-y">

@@ -60,6 +60,12 @@ test("upgrade with a test card, cancel in the portal, end the subscription, dele
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByText("pro", { exact: true })).toBeVisible();
 
+  //    Being Pro unlocks the gated feature: the member export downloads.
+  await page.getByRole("link", { name: "Team" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV" }).click();
+  expect((await download).suggestedFilename()).toBe("members.csv");
+
   // 3. Cancel in the Customer Portal. Stripe schedules the end for the period end,
   //    so the org stays Pro, now marked as not renewing.
   await page.getByRole("link", { name: "Billing" }).click();

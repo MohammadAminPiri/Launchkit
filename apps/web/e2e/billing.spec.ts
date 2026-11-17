@@ -22,4 +22,17 @@ test("public pages and the billing page of a free organization", async ({ page }
   await expect(page.getByRole("button", { name: "Upgrade to Pro" })).toBeVisible();
   // Never subscribed: there is no Stripe customer to manage yet.
   await expect(page.getByRole("button", { name: "Manage billing" })).toHaveCount(0);
+
+  // A Pro feature on the free plan is shown locked and leads to the upgrade page.
+  await page.getByRole("link", { name: "Team" }).click();
+  await expect(page.getByRole("button", { name: "Export CSV" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Export CSV (Pro plan)" }).click();
+  await expect(page).toHaveURL("/dashboard/billing");
+  // Asking the API directly does not get around it.
+  const orgId = await page.evaluate(async () => {
+    const me = await (await fetch("/api/me")).json();
+    return me.memberships[0].org_id;
+  });
+  const direct = await page.request.get(`/api/orgs/${orgId}/members/export.csv`);
+  expect(direct.status()).toBe(402);
 });
