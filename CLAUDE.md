@@ -29,6 +29,7 @@ docker compose run --rm web npm run typecheck
 docker compose run --rm web npm test                # Vitest unit tests (*.test.ts next to the code)
 docker compose up -d --build -V web                 # after changing package.json (renews node_modules)
 (cd apps/web && npm run e2e)                        # Playwright, on the host, against the running stack
+(cd apps/web && STRIPE_SECRET_KEY=sk_test_... npm run e2e:stripe)   # real Stripe test mode; needs `stripe listen`
 ```
 
 ## Architecture decisions
@@ -77,6 +78,22 @@ docker compose up -d --build -V web                 # after changing package.jso
   missing (revoked), accepted or expired gives 410.
 - **Account deletion** (`DELETE /me`) deletes organizations where the user is the only
   member and calls `billing.cancel_for_deleted_org(org)` for each one first.
+
+## Billing (apps/api/app/billing.py, routers/billing.py, routers/webhooks.py)
+
+- **The organization is the Stripe customer.** `billing.py` is the only module that imports
+  `stripe`. Tests replace `billing.stripe_client` with `FakeStripe` (tests/conftest.py).
+- **Webhooks are the only writer of subscription state.** Checkout and portal endpoints
+  only return a Stripe URL. `sync_subscription` is the single function that sets
+  `subscription_status`, `current_period_end`, `cancel_at_period_end`.
+- **Never trust a webhook's payload for state.** `handle_subscription_event` re-fetches the
+  subscription from Stripe, because events can arrive out of order.
+- **Idempotency** is the `stripe_events` primary key, inserted in the same transaction as
+  the state change. To handle a new event type, add a branch in `stripe_webhook`; do not
+  add a second commit.
+- **Plan checks** read `org.plan`, derived from the status by `PRO_STATUSES` in models.py.
+- **Local webhooks:** `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and
+  put the `whsec_...` it prints in `STRIPE_WEBHOOK_SECRET`.
 
 ## Frontend rules (apps/web)
 

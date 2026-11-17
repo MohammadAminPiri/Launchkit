@@ -20,6 +20,22 @@ docker compose up
 | API docs | http://localhost:3000/api/docs |
 | Mailpit (catches all email) | http://localhost:8025 |
 
+## Stripe (test mode)
+
+Billing is optional: with the `STRIPE_*` variables empty the app runs and the billing
+endpoints answer 503. To turn it on locally:
+
+1. In the Stripe Dashboard (test mode / sandbox) create a product with one recurring
+   price. Put its `price_...` id in `STRIPE_PRICE_ID_PRO` and your `sk_test_...` key in
+   `STRIPE_SECRET_KEY` (both in `.env`).
+2. If "Manage billing" later fails with a configuration error, open the Customer
+   Portal settings in the Dashboard once and save them.
+3. Run `stripe listen --forward-to localhost:3000/api/stripe/webhook` and copy the
+   `whsec_...` it prints into `STRIPE_WEBHOOK_SECRET`.
+4. `docker compose up -d api` to pick up the new values.
+5. Upgrade from Dashboard -> Billing with card `4242 4242 4242 4242`, any future date,
+   any CVC.
+
 ## Checks
 
 ```bash
