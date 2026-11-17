@@ -41,6 +41,8 @@ services:
       target: dev
     environment:
       API_INTERNAL_URL: http://api:8000
+      # Only this one value from .env reaches the web container (no secrets).
+      PRO_PRICE_DISPLAY: ${PRO_PRICE_DISPLAY:-}
     volumes:
       - ./apps/web:/app
       - /app/node_modules

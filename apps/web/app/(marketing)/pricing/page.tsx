@@ -1,12 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Pricing" };
 
-// Display only. What is actually charged is the Stripe price in STRIPE_PRICE_ID_PRO;
-// keep this text in step with it.
+/**
+ * The Pro price text comes from PRO_PRICE_DISPLAY (.env, next to STRIPE_PRICE_ID_PRO),
+ * read when the page is requested, so changing it needs a restart but no rebuild.
+ * It is display text only: what is charged is the Stripe price.
+ */
+async function ProPrice() {
+  await connection(); // render per request instead of baking the value in at build time
+  return process.env.PRO_PRICE_DISPLAY || "See checkout";
+}
+
 const PLANS = [
   {
     name: "Free",
@@ -17,7 +27,11 @@ const PLANS = [
   },
   {
     name: "Pro",
-    price: "€9 / month",
+    price: (
+      <Suspense fallback="…">
+        <ProPrice />
+      </Suspense>
+    ),
     blurb: "For teams that rely on it.",
     features: ["Everything in Free", "Member export (CSV)", "Cancel any time"],
     cta: "Start, then upgrade",
