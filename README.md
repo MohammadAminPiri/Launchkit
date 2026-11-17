@@ -2,8 +2,7 @@
 
 Production-grade SaaS starter: Next.js + FastAPI + PostgreSQL + Stripe.
 
-> Work in progress. The full README (architecture, deploy guide, Stripe setup) lands
-> with the final build step.
+For how the code is organised and the rules it follows, see `CLAUDE.md`.
 
 ## Quickstart
 
@@ -51,5 +50,46 @@ docker compose run --rm api pytest          # backend tests (uses a separate *_t
 docker compose run --rm api ruff check .    # backend lint
 docker compose run --rm web npm run lint    # frontend lint
 docker compose run --rm web npm test        # frontend unit tests
-(cd apps/web && npm ci && npx playwright install chromium && npm run e2e)   # browser test, needs the stack running
+docker compose run --rm web npm run typecheck   # frontend types
+(cd apps/web && npm ci && npx playwright install chromium && npm run e2e)   # browser tests: need Node 24 on the host and the stack running
+bash infra/test-prod.sh                     # builds the production stack on https://localhost:8443 and tests it; removes it afterwards
 ```
+
+`infra/test-prod.sh` needs the `npm ci` and `npx playwright install chromium` from the line
+above it to have been run once. Run it on its own: under heavy load from another build
+the browser tests time out.
+
+## Deploy
+
+One server with Docker, and a domain whose DNS record points at it. Ports 80 and 443 must
+be reachable: Caddy obtains and renews the HTTPS certificate by itself.
+
+1. Clone the repository on the server and `cp .env.example .env`.
+2. Change these values in `.env`:
+
+   | Variable | Value |
+   |----------|-------|
+   | `SECRET_KEY` | `openssl rand -hex 32` |
+   | `APP_URL` | `https://your-domain`, no trailing slash. Must be https. |
+   | `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
+   | `SMTP_*`, `EMAIL_FROM` | Your email provider. Set `SMTP_STARTTLS=true`. |
+   | `AUTH_RATE_LIMIT` | Remove the line (the default is 10/minute). |
+   | `STRIPE_*` | Live keys, or leave empty to run without billing. |
+
+   `ENVIRONMENT`, `DATABASE_URL` and `FORWARDED_ALLOW_IPS` are set by the production
+   compose file; what `.env` says for them is ignored. The API refuses to start with the
+   development `SECRET_KEY` or an `http://` `APP_URL`.
+3. Start it. Database migrations run when the API container starts.
+
+   ```bash
+   docker compose --env-file .env -f infra/compose.prod.yaml up -d --build
+   ```
+
+4. For billing, add a webhook endpoint in the Stripe Dashboard for
+   `https://your-domain/api/stripe/webhook` with the events
+   `customer.subscription.created`, `customer.subscription.updated` and
+   `customer.subscription.deleted`. Put its signing secret in `STRIPE_WEBHOOK_SECRET` and
+   run the command from step 3 again.
+
+To update: `git pull`, then the command from step 3. Back up the `launchkit_db-data` volume
+(your data). Keep `launchkit_caddy-data` (the certificates).
