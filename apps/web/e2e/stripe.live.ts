@@ -7,7 +7,8 @@
 //
 // It drives Stripe's hosted pages by their element ids, which Stripe may change
 // without notice. If it breaks at a Stripe page, update the selectors below.
-import { expect, test, type Frame, type Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { type Frame, type Page } from "@playwright/test";
 import { createAccount, field, PASSWORD, signIn, uniqueEmail } from "./helpers";
 
 const STRIPE_KEY = process.env.STRIPE_SECRET_KEY ?? "";

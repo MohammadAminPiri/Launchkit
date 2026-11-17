@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { emailLink, field, PASSWORD, signIn, uniqueEmail } from "./helpers";
 
 test("register, verify email, sign in, sign out", async ({ page }) => {
@@ -37,11 +37,13 @@ test("forms cannot leak credentials before JavaScript has loaded", async ({ brow
   // email and password in the URL. The server-rendered form must rule that out.
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  for (const path of ["/login", "/register", "/forgot-password"]) {
+  for (const path of ["/login", "/register", "/forgot-password", "/reset-password"]) {
     await page.goto(path);
-    const form = page.locator("form");
-    await expect(form).toHaveAttribute("method", "post");
-    await expect(form).toHaveAttribute("inert", "");
+    // Depending on the build, a page's HTML either has no form yet (it is rendered
+    // in the browser) or has one that is inert and POST-only. Both are safe. What
+    // must never be served is a form that can be used or that submits with GET.
+    await expect(page.locator("form:not([inert])")).toHaveCount(0);
+    await expect(page.locator('form:not([method="post"])')).toHaveCount(0);
   }
   await context.close();
 });

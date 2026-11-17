@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { createAccount, emailLink, field, signIn, uniqueEmail } from "./helpers";
 
 test("owner invites a teammate, who accepts and can then leave", async ({ browser }) => {
