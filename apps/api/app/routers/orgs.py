@@ -1,10 +1,12 @@
 """Organizations: details, members and invites. Everything here is scoped to the
 organization in the path through get_membership / require_owner (app/deps.py)."""
 
+import csv
+import io
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,7 +14,7 @@ from sqlalchemy.orm import Session
 from app import email
 from app.config import settings
 from app.db import get_db
-from app.deps import api_error, get_current_user, get_membership, require_owner
+from app.deps import api_error, get_current_user, get_membership, require_owner, require_pro
 from app.models import Invite, Membership, Organization, Role, User
 from app.schemas import (
     InviteAcceptedOut,
@@ -91,6 +93,29 @@ def list_members(
         .order_by(Membership.created_at, User.email)
     )
     return [MemberOut(user_id=r.user_id, email=r.email, role=r.role) for r in rows]
+
+
+def _csv_cell(value: str) -> str:
+    """Spreadsheet apps run cells starting with = + - @ as formulas. An email address
+    may legally start with one of them, so such cells are prefixed with a quote."""
+    return f"'{value}" if value[:1] in ("=", "+", "-", "@") else value
+
+
+@router.get("/orgs/{org_id}/members/export.csv")
+def export_members(
+    membership: Membership = Depends(require_pro), db: Session = Depends(get_db)
+) -> Response:
+    """The example Pro-only feature: the member list as a CSV download."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["email", "role"])
+    for member in list_members(membership, db):
+        writer.writerow([_csv_cell(member.email), member.role.value])
+    return Response(
+        out.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="members.csv"'},
+    )
 
 
 @router.patch("/orgs/{org_id}/members/{user_id}")

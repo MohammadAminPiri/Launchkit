@@ -64,3 +64,12 @@ def require_owner(membership: Membership = Depends(get_membership)) -> Membershi
     if membership.role != Role.owner:
         raise api_error(403, "owner_required", "Only an owner can do this.")
     return membership
+
+
+def require_pro(membership: Membership = Depends(get_membership)) -> Membership:
+    """Gate for paid features: put `Depends(require_pro)` on the endpoint. The plan is
+    read from the organization on every request, so a lapsed subscription locks the
+    feature immediately. 402 = Payment Required."""
+    if membership.organization.plan != "pro":
+        raise api_error(402, "plan_required", "This feature needs the Pro plan.")
+    return membership
