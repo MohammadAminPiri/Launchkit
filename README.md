@@ -30,8 +30,16 @@ endpoints answer 503. To turn it on locally:
    `STRIPE_SECRET_KEY` (both in `.env`).
 2. If "Manage billing" later fails with a configuration error, open the Customer
    Portal settings in the Dashboard once and save them.
-3. Run `stripe listen --forward-to localhost:3000/api/stripe/webhook` and copy the
-   `whsec_...` it prints into `STRIPE_WEBHOOK_SECRET`.
+3. Forward Stripe's webhooks to the dev stack. Port 3000 is the web app, which passes
+   `/api/*` on to the API; only the three subscription events are needed:
+
+   ```bash
+   stripe listen \
+     --events customer.subscription.created,customer.subscription.updated,customer.subscription.deleted \
+     --forward-to localhost:3000/api/stripe/webhook
+   ```
+
+   Copy the `whsec_...` it prints into `STRIPE_WEBHOOK_SECRET`.
 4. `docker compose up -d api` to pick up the new values.
 5. Upgrade from Dashboard -> Billing with card `4242 4242 4242 4242`, any future date,
    any CVC.

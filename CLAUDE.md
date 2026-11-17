@@ -92,8 +92,9 @@ docker compose up -d --build -V web                 # after changing package.jso
   the state change. To handle a new event type, add a branch in `stripe_webhook`; do not
   add a second commit.
 - **Plan checks** read `org.plan`, derived from the status by `PRO_STATUSES` in models.py.
-- **Local webhooks:** `stripe listen --forward-to localhost:3000/api/stripe/webhook`, and
-  put the `whsec_...` it prints in `STRIPE_WEBHOOK_SECRET`.
+- **Local webhooks** (port 3000 is the web app, which proxies `/api/*` in dev). Put the
+  `whsec_...` it prints in `STRIPE_WEBHOOK_SECRET`:
+  `stripe listen --events customer.subscription.created,customer.subscription.updated,customer.subscription.deleted --forward-to localhost:3000/api/stripe/webhook`
 
 ## Frontend rules (apps/web)
 

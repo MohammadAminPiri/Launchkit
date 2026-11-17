@@ -2,7 +2,7 @@
 // `npm run e2e`; run it by hand:
 //
 //   1. STRIPE_* variables filled in .env, stack running (docker compose up)
-//   2. stripe listen --forward-to localhost:3000/api/stripe/webhook
+//   2. stripe listen running as described in the README ("Stripe (test mode)")
 //   3. STRIPE_SECRET_KEY=sk_test_... npm run e2e:stripe
 //
 // It drives Stripe's hosted pages by their element ids, which Stripe may change
