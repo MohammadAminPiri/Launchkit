@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 
-from app.config import settings
+from app.config import DEV_SECRET_KEY, Settings, settings
 from app.deps import limiter
 from app.models import Membership, Organization, RefreshToken, User
 from app.security import make_token
@@ -244,3 +244,24 @@ def test_login_prunes_expired_refresh_tokens(client, outbox, db):
     db.commit()
     assert _login(client).status_code == 204
     assert db.scalar(select(func.count()).select_from(RefreshToken)) == 1  # only the new one
+
+
+def test_production_refuses_unsafe_settings():
+    good = {
+        "environment": "production",
+        "database_url": "postgresql+psycopg://x",
+        "secret_key": "s" * 40,
+        "app_url": "https://app.example.com",
+    }
+    assert Settings(**good).cookie_secure is True
+    for bad, message in [
+        ({"app_url": "http://app.example.com"}, "https"),
+        ({"secret_key": DEV_SECRET_KEY}, "SECRET_KEY"),
+        ({"secret_key": "too short"}, "32 characters"),
+    ]:
+        try:
+            Settings(**{**good, **bad})
+        except ValueError as error:
+            assert message in str(error)
+        else:
+            raise AssertionError(f"accepted {bad}")

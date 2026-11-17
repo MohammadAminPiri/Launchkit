@@ -52,9 +52,13 @@ class Settings(BaseSettings):
         return [self.app_url.rstrip("/"), *extra]
 
     @model_validator(mode="after")
-    def _no_dev_secret_in_production(self):
+    def _refuse_unsafe_production_settings(self):
+        """Fail at startup rather than run insecurely."""
         if self.is_production and self.secret_key == DEV_SECRET_KEY:
             raise ValueError("SECRET_KEY is still the development default")
+        if self.is_production and not self.cookie_secure:
+            # Over http the session cookies would lack the Secure flag.
+            raise ValueError("APP_URL must start with https:// in production")
         return self
 
 
