@@ -41,6 +41,11 @@ def sha256(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+# Links in emails carry their token after "#" (https://app/verify-email#token=...).
+# Browsers never send the fragment to any server, so the token cannot end up in an
+# access log (ours, a proxy's or a CDN's) or in a Referer header.
+
+
 def make_token(purpose: str, subject: object, ttl: timedelta, **claims: str) -> str:
     """Signed, expiring token. `purpose` goes in the audience claim, so a token made
     for one purpose (say "verify") is rejected everywhere else (say "access")."""

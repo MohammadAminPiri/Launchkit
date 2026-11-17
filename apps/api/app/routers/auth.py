@@ -60,7 +60,7 @@ def _send_verification(background: BackgroundTasks, user: User) -> None:
         user.email,
         "Verify your email",
         f"Welcome to LaunchKit.\n\nConfirm your email address:\n"
-        f"{settings.app_url}/verify-email?token={token}\n\n"
+        f"{settings.app_url}/verify-email#token={token}\n\n"
         f"If you did not sign up, ignore this email.",
     )
 
@@ -225,7 +225,7 @@ def forgot_password(
         user.email,
         "Reset your password",
         f"Choose a new password (link valid for 30 minutes):\n"
-        f"{settings.app_url}/reset-password?token={token}\n\n"
+        f"{settings.app_url}/reset-password#token={token}\n\n"
         f"If you did not ask for this, ignore this email.",
     )
 

@@ -1,17 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { useUrlToken } from "@/lib/url-token";
 
 export default function VerifyEmailPage() {
-  const token = useSearchParams().get("token") ?? "";
+  const token = useUrlToken();
   const [state, setState] = useState<"checking" | "verified" | "failed">("checking");
 
   // Verifying twice is harmless on the server, so React's dev double-run is fine.
   useEffect(() => {
+    if (token === null) return; // not in the browser yet
     api("/auth/verify-email", { body: { token } }).then(
       () => setState("verified"),
       () => setState("failed"),

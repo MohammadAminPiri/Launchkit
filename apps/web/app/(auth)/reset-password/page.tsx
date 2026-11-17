@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Field, FormError } from "@/components/field";
 import { Button } from "@/components/ui/button";
@@ -15,9 +14,10 @@ import {
 } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { useSubmit } from "@/lib/use-submit";
+import { useUrlToken } from "@/lib/url-token";
 
 export default function ResetPasswordPage() {
-  const token = useSearchParams().get("token") ?? "";
+  const token = useUrlToken();
   const [done, setDone] = useState(false);
   const { formProps, error, pending } = useSubmit(async (fields) => {
     await api("/auth/reset-password", { body: { token, password: fields.password } });

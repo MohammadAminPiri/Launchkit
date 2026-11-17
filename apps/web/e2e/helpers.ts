@@ -15,7 +15,7 @@ export async function emailLink(address: string, subject: string): Promise<strin
     if (newest) {
       const message = await (await fetch(`${MAILPIT}/api/v1/message/${newest.ID}`)).json();
       const url = new URL(message.Text.match(/https?:\/\/\S+/)[0]);
-      return url.pathname + url.search;
+      return url.pathname + url.search + url.hash; // the token is in the #fragment
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

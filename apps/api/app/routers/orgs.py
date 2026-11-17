@@ -204,7 +204,7 @@ def create_invite(
         f"You are invited to {actor.organization.name}",
         f"{actor.user.email} invited you to join {actor.organization.name} on LaunchKit.\n\n"
         f"Accept the invitation (valid for 7 days):\n"
-        f"{settings.app_url}/invite?token={token}\n\n"
+        f"{settings.app_url}/invite#token={token}\n\n"
         f"You need an account with this email address ({invite.email}) to accept.",
     )
     return invite

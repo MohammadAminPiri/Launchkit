@@ -1,28 +1,41 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, type ApiError } from "@/lib/api";
 import { rememberOrg } from "@/lib/session";
+import { useUrlToken } from "@/lib/url-token";
 
-// Landing page for the link in an invitation email: /invite?token=...
+// While the visitor signs in, the invitation token waits here (this tab only) instead
+// of travelling through the login page's URL, where it would be logged.
+const PENDING_INVITE = "launchkit.pendingInvite";
+
+// Landing page for the link in an invitation email: /invite#token=...
 export default function InvitePage() {
-  const token = useSearchParams().get("token") ?? "";
+  const urlToken = useUrlToken();
   const router = useRouter();
   const [error, setError] = useState<ApiError | null>(null);
   // An invite can be accepted once, so this must not run twice (React dev double-run).
   const started = useRef(false);
 
   useEffect(() => {
-    if (started.current) return;
+    if (urlToken === null || started.current) return; // not in the browser yet / already ran
     started.current = true;
-    api<{ org_id: string }>("/invites/accept", { body: { token } }).then(({ org_id }) => {
-      rememberOrg(org_id); // open the dashboard on the organization just joined
-      router.replace("/dashboard/team");
-    }, setError);
-  }, [token, router]);
+    const token = urlToken || sessionStorage.getItem(PENDING_INVITE) || "";
+    api<{ org_id: string }>("/invites/accept", { body: { token } }).then(
+      ({ org_id }) => {
+        sessionStorage.removeItem(PENDING_INVITE);
+        rememberOrg(org_id); // open the dashboard on the organization just joined
+        router.replace("/dashboard/team");
+      },
+      (e: ApiError) => {
+        if (e.status === 401) sessionStorage.setItem(PENDING_INVITE, token);
+        setError(e);
+      },
+    );
+  }, [urlToken, router]);
 
   if (!error) {
     return (
@@ -35,7 +48,6 @@ export default function InvitePage() {
   }
 
   const signedOut = error.status === 401;
-  const back = encodeURIComponent(`/invite?token=${token}`);
   return (
     <Card>
       <CardHeader>
@@ -52,7 +64,7 @@ export default function InvitePage() {
             {/* A plain link (full page load) on purpose: Next.js would otherwise keep this
                 page, with its "not signed in" result, and show it again after login
                 instead of retrying the accept. */}
-            <a href={`/login?next=${back}`} className="underline underline-offset-4">
+            <a href="/login?next=/invite" className="underline underline-offset-4">
               Sign in
             </a>
             <Link href="/register" className="underline underline-offset-4">
