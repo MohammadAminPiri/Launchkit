@@ -3,7 +3,7 @@
 A SaaS starter with sign-in, teams and Stripe subscriptions already working end to end:
 Next.js, FastAPI and PostgreSQL, started with one `docker compose up`.
 
-[![CI](https://github.com/MohammadAminPiri/saas-product/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadAminPiri/saas-product/actions/workflows/ci.yml)
+[![CI](https://github.com/MohammadAminPiri/Launchkit/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadAminPiri/Launchkit/actions/workflows/ci.yml)
 
 ![Register, verify the email, sign in, upgrade with Stripe's test card, export the members](docs/images/demo.gif)
 
