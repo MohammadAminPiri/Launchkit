@@ -1,0 +1,74 @@
+# Production reverse proxy: HTTPS, security headers, and routing.
+#   /api/*      -> FastAPI (api:8000)
+#   everything  -> Next.js (web:3000)
+# The site address is APP_URL from .env. For a real domain Caddy obtains and renews a
+# Let's Encrypt certificate by itself; for localhost it uses its own local CA.
+
+{$APP_URL} {
+	encode zstd gzip
+
+	# Sent with every response.
+	header {
+		# Browsers must use HTTPS for this host for a year.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Do not guess content types.
+		X-Content-Type-Options "nosniff"
+		# No other site may put this one in a frame (clickjacking). Older browsers.
+		X-Frame-Options "DENY"
+		# Other sites learn the origin only, never the path, when a link is followed.
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	# Access log as JSON on stdout (`docker compose logs caddy`). Query strings are
+	# removed and credentials never logged. (Caddy already redacts the Cookie,
+	# Set-Cookie and Authorization headers by default.)
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "\?.*" ""
+				request>headers>Referer regexp "\?.*" ""
+			}
+		}
+	}
+
+	@api path /api/*
+	handle @api {
+		# JSON only: nothing in an API response may load or run anything.
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		reverse_proxy api:8000 {
+			# The API rate-limits by client IP and trusts this header from Caddy.
+			# Always overwrite it with the address of the actual connection, so a
+			# client cannot pick its own IP by sending the header itself.
+			# If you put another proxy or CDN in front of Caddy, configure
+			# `trusted_proxies` instead, or every visitor shares that proxy's IP.
+			header_up X-Forwarded-For {remote_host}
+			# KEEP-ALIVE RULE: this value must stay BELOW uvicorn's
+			# --timeout-keep-alive (65 s, apps/api/Dockerfile). The side that reuses
+			# idle connections (Caddy) has to give up on them first; otherwise it can
+			# send a request on a connection the API has just closed, and that
+			# request fails with a 502.
+			transport http {
+				keepalive 30s
+			}
+		}
+	}
+
+	handle {
+		# The web app. 'unsafe-inline' for scripts is required by Next.js when pages
+		# are prerendered (its inline bootstrap scripts cannot carry a per-request
+		# nonce). See "Security notes" in the README for what this does and does
+		# not protect against.
+		header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		reverse_proxy web:3000 {
+			# Same keep-alive rule as above; the web server keeps connections 65 s
+			# (KEEP_ALIVE_TIMEOUT in apps/web/Dockerfile).
+			transport http {
+				keepalive 30s
+			}
+		}
+	}
+}
