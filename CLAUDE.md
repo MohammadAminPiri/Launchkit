@@ -147,8 +147,10 @@ def forgot_password(
 
 Copy `apps/web/app/(auth)/forgot-password/page.tsx`. The pieces:
 
-- `useSubmit` (`lib/use-submit.ts`) gives `onSubmit`, `error`, `pending`. Its callback
-  receives the form's named fields as an object.
+- `useSubmit` (`lib/use-submit.ts`) gives `formProps`, `error`, `pending`. Its callback
+  receives the form's named fields as an object. Always spread `formProps` onto the
+  `<form>` and never write `onSubmit` by hand: `formProps` also keeps the form unusable
+  until JavaScript has loaded and forces POST, so a password can never end up in the URL.
 - `api(path, { body })` (`lib/api.ts`) is the only way to call the backend. It throws
   `ApiError` with the server's `code` and `message`.
 - `<Field label name ... />` and `<FormError error={error} />` (`components/field.tsx`).
@@ -156,12 +158,12 @@ Copy `apps/web/app/(auth)/forgot-password/page.tsx`. The pieces:
   validates again; do not add a client-side schema library.
 
 ```tsx
-const { onSubmit, error, pending } = useSubmit(async (fields) => {
+const { formProps, error, pending } = useSubmit(async (fields) => {
   await api("/auth/forgot-password", { body: fields });
   setSent(true);
 });
 
-<form onSubmit={onSubmit} className="grid gap-4">
+<form {...formProps} className="grid gap-4">
   <Field label="Email" name="email" type="email" autoComplete="email" required />
   <FormError error={error} />
   <Button type="submit" disabled={pending}>Send reset link</Button>
@@ -170,6 +172,43 @@ const { onSubmit, error, pending } = useSubmit(async (fields) => {
 
 Pages that read the URL with `useSearchParams` must sit under a `<Suspense>` boundary
 (the `(auth)` layout provides one).
+
+## Worked example: put a feature behind the Pro plan
+
+Copy the member export (`export_members` in `apps/api/app/routers/orgs.py` and the Members
+card header in `apps/web/app/dashboard/team/page.tsx`).
+
+1. **API, the part that enforces it.** Depend on `require_pro` instead of `get_membership`.
+   Non-Pro organizations get `402 plan_required`. Nothing else is needed: the plan is
+   derived from the subscription status on every request.
+
+   ```python
+   @router.get("/orgs/{org_id}/members/export.csv")
+   def export_members(
+       membership: Membership = Depends(require_pro), db: Session = Depends(get_db)
+   ) -> Response:
+       ...
+   ```
+
+2. **UI, the part that explains it.** Branch on `org.plan` from `useSession()`. Show the
+   feature when it is `"pro"`; otherwise show it locked, naming the plan and linking to
+   `/dashboard/billing`. Do not hide a paid feature completely.
+
+   ```tsx
+   {org.plan === "pro" ? (
+     <Button variant="outline" size="sm" onClick={exportCsv}>Export CSV</Button>
+   ) : (
+     <Button asChild variant="outline" size="sm">
+       <Link href="/dashboard/billing">Export CSV (Pro plan)</Link>
+     </Button>
+   )}
+   ```
+
+3. **Test both sides** as in `apps/api/tests/test_gating.py`: 402 on free, 200 on Pro. Set
+   the plan in a test with `update(Organization).values(subscription_status="active")`.
+
+A different limit per plan (say, 3 members on Free) is the same idea: check
+`membership.organization.plan` in the endpoint and raise `api_error(402, "plan_required", ...)`.
 
 ## Worked example: add a dashboard page
 
