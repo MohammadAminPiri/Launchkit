@@ -8,9 +8,13 @@ import { test as base, expect } from "@playwright/test";
  */
 export const test = base.extend<{ noCspViolations: void }>({
   noCspViolations: [
-    async ({ page }, use) => {
+    async ({ page, baseURL }, use) => {
       const violations: string[] = [];
+      const ourOrigin = new URL(baseURL!).origin;
       page.on("console", (message) => {
+        // Only our own pages: Stripe's hosted checkout and portal (stripe.live.ts)
+        // have a policy of their own, and what they violate is not ours to fix.
+        if (new URL(page.url(), baseURL).origin !== ourOrigin) return;
         if (message.text().includes("Content Security Policy")) violations.push(message.text());
       });
       await use();
