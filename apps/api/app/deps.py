@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import get_db
 from app.models import Membership, Role, User
-from app.security import ACCESS_COOKIE, read_token
+from app.security import ACCESS_COOKIE, password_fingerprint, read_token
 
 # Keyed by client IP. Behind a proxy that IP comes from X-Forwarded-For, which uvicorn
 # only trusts from the addresses in FORWARDED_ALLOW_IPS (see .env.example).
@@ -41,6 +41,11 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
         raise not_authenticated
     user = db.get(User, uuid.UUID(claims["sub"]))
     if user is None:  # account deleted while the access token was still valid
+        raise not_authenticated
+    # The token is tied to the password it was issued under: changing or resetting
+    # the password invalidates every outstanding access token at once, instead of
+    # leaving them usable until they expire.
+    if claims.get("pwd") != password_fingerprint(user.password_hash):
         raise not_authenticated
     return user
 

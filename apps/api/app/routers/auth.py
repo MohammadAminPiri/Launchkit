@@ -79,7 +79,10 @@ def _start_session(
             expires_at=datetime.now(UTC) + REFRESH_TTL,
         )
     )
-    set_auth_cookies(response, make_token("access", user.id, ACCESS_TTL), refresh_token)
+    access_token = make_token(
+        "access", user.id, ACCESS_TTL, pwd=password_fingerprint(user.password_hash)
+    )
+    set_auth_cookies(response, access_token, refresh_token)
 
 
 @router.post("/register", status_code=202)

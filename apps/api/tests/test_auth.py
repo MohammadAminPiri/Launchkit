@@ -205,3 +205,19 @@ def test_auth_endpoints_are_rate_limited(client):
     statuses = [_login(client).status_code for _ in range(11)]
     assert statuses == [401] * 10 + [429]
     assert _login(client).json()["detail"]["code"] == "rate_limited"
+
+
+def test_password_reset_kills_access_tokens_immediately(client, outbox):
+    """Not only the refresh tokens: an access token copied before the reset must
+    not stay usable for the rest of its 15 minutes."""
+    _signed_in(client, outbox)
+    stolen_access_token = client.cookies.get("access_token")
+    assert client.get("/api/me").status_code == 200
+
+    client.post("/api/auth/forgot-password", json={"email": EMAIL})
+    reset = {"token": _token(outbox), "password": "a brand new password"}
+    assert client.post("/api/auth/reset-password", json=reset).status_code == 204
+
+    client.cookies.clear()
+    headers = {"Cookie": f"access_token={stolen_access_token}"}
+    assert client.get("/api/me", headers=headers).status_code == 401
