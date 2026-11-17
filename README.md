@@ -304,3 +304,10 @@ migration:
 docker compose run --rm api alembic revision --autogenerate -m "add x"
 docker compose run --rm api alembic check
 ```
+
+## License
+
+Proprietary, all rights reserved. See [LICENSE](LICENSE): you may read the code, but using,
+copying, modifying or distributing it needs the written permission of the copyright holder.
+`apps/web/package.json` says `UNLICENSED` and `apps/api/pyproject.toml` says
+`LicenseRef-Proprietary`, which is how npm and Python packaging spell the same thing.
