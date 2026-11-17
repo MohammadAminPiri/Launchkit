@@ -1,0 +1,80 @@
+# Production stack. From the repository root, with production values in .env:
+#
+#   docker compose --env-file .env -f infra/compose.prod.yaml up -d --build
+#
+# Only Caddy publishes ports. Three networks keep the parts apart:
+#   edge     caddy <-> web
+#   backend  caddy <-> api      (nothing but Caddy can open a connection to the API)
+#   data     api   <-> db
+name: launchkit
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      APP_URL: ${APP_URL:?set APP_URL in .env, e.g. https://app.example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates: keep this volume
+      - caddy-config:/config
+    networks: [edge, backend]
+    depends_on: [api, web]
+
+  web:
+    build:
+      context: ../apps/web
+      target: prod
+    restart: unless-stopped
+    environment:
+      PRO_PRICE_DISPLAY: ${PRO_PRICE_DISPLAY:-}
+    networks: [edge]
+
+  api:
+    build:
+      context: ../apps/api
+      target: prod
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-../.env}
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://launchkit:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/launchkit
+      # uvicorn takes the client IP from X-Forwarded-For. Trusting every sender is
+      # correct here and only here: on the `backend` network the single thing able to
+      # connect to the API is Caddy, which overwrites that header (see Caddyfile).
+      # Do not publish the API's port or attach other services to `backend`.
+      FORWARDED_ALLOW_IPS: "*"
+    networks: [backend, data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: launchkit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: launchkit
+    volumes:
+      - db-data:/var/lib/postgresql # your data: back this volume up
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U launchkit"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  edge:
+  backend:
+  data:
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

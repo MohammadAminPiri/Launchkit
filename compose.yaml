@@ -1,0 +1,56 @@
+# Development stack: `cp .env.example .env && docker compose up`
+#   web      http://localhost:3000
+#   api docs http://localhost:3000/api/docs
+#   mailpit  http://localhost:8025  (catches every outgoing email)
+# Only web and mailpit publish host ports. The API is reached through the web origin
+# (/api/*), the database with `docker compose exec db psql -U launchkit`.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: launchkit
+      POSTGRES_PASSWORD: launchkit
+      POSTGRES_DB: launchkit
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U launchkit"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.33
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  api:
+    build:
+      context: apps/api
+      target: dev
+    env_file: .env
+    volumes:
+      - ./apps/api:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: apps/web
+      target: dev
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      # Only this one value from .env reaches the web container (no secrets).
+      PRO_PRICE_DISPLAY: ${PRO_PRICE_DISPLAY:-}
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  db-data:
