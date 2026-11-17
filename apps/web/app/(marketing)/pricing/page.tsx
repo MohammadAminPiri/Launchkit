@@ -17,7 +17,7 @@ const PLANS = [
   },
   {
     name: "Pro",
-    price: "€19 / month",
+    price: "€9 / month",
     blurb: "For teams that rely on it.",
     features: ["Everything in Free", "Member export (CSV)", "Cancel any time"],
     cta: "Start, then upgrade",
