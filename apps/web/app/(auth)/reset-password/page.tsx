@@ -19,7 +19,7 @@ import { useSubmit } from "@/lib/use-submit";
 export default function ResetPasswordPage() {
   const token = useSearchParams().get("token") ?? "";
   const [done, setDone] = useState(false);
-  const { onSubmit, error, pending } = useSubmit(async (fields) => {
+  const { formProps, error, pending } = useSubmit(async (fields) => {
     await api("/auth/reset-password", { body: { token, password: fields.password } });
     setDone(true);
   });
@@ -36,7 +36,7 @@ export default function ResetPasswordPage() {
       </CardHeader>
       {!done && (
         <CardContent>
-          <form onSubmit={onSubmit} className="grid gap-4">
+          <form {...formProps} className="grid gap-4">
             <Field
               label="New password"
               name="password"

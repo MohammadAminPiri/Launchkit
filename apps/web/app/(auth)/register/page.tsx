@@ -17,7 +17,7 @@ import { useSubmit } from "@/lib/use-submit";
 
 export default function RegisterPage() {
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const { onSubmit, error, pending } = useSubmit(async (fields) => {
+  const { formProps, error, pending } = useSubmit(async (fields) => {
     await api("/auth/register", { body: fields });
     setSentTo(fields.email);
   });
@@ -41,7 +41,7 @@ export default function RegisterPage() {
         <CardTitle>Create your account</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="grid gap-4">
+        <form {...formProps} className="grid gap-4">
           <Field label="Email" name="email" type="email" autoComplete="email" required />
           <Field
             label="Password"

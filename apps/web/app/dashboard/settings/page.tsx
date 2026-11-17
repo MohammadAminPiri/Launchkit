@@ -32,7 +32,7 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent>
           {/* key: show the saved name again after a rename or an org switch */}
-          <form key={org.name} onSubmit={rename.onSubmit} className="grid gap-4">
+          <form key={org.name} {...rename.formProps} className="grid gap-4">
             <Field
               label="Name"
               name="name"
@@ -61,7 +61,7 @@ export default function SettingsPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={deleteAccount.onSubmit} className="grid gap-4">
+          <form {...deleteAccount.formProps} className="grid gap-4">
             <Field
               label="Confirm with your password"
               name="password"

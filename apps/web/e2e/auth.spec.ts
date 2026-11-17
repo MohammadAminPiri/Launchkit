@@ -31,3 +31,17 @@ test("register, verify email, sign in, sign out", async ({ page }) => {
   await page.goto("/dashboard");
   await expect(page).toHaveURL("/login");
 });
+
+test("forms cannot leak credentials before JavaScript has loaded", async ({ browser }) => {
+  // Without JavaScript a browser submits a plain form with GET, which would put the
+  // email and password in the URL. The server-rendered form must rule that out.
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  for (const path of ["/login", "/register", "/forgot-password"]) {
+    await page.goto(path);
+    const form = page.locator("form");
+    await expect(form).toHaveAttribute("method", "post");
+    await expect(form).toHaveAttribute("inert", "");
+  }
+  await context.close();
+});

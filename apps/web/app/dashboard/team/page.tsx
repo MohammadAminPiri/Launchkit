@@ -137,7 +137,7 @@ export default function TeamPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4">
-            <form onSubmit={invite.onSubmit} className="flex flex-wrap items-end gap-3">
+            <form {...invite.formProps} className="flex flex-wrap items-end gap-3">
               <div className="min-w-48 flex-1">
                 <Field label="Email" name="email" type="email" required />
               </div>

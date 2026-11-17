@@ -17,7 +17,7 @@ export default function LoginPage() {
   const destination = /^\/[^/\\]/.test(next) ? next : "/dashboard";
   const [email, setEmail] = useState("");
   const [resent, setResent] = useState(false);
-  const { onSubmit, error, pending } = useSubmit(async (fields) => {
+  const { formProps, error, pending } = useSubmit(async (fields) => {
     setEmail(fields.email);
     setResent(false);
     await api("/auth/login", { body: fields });
@@ -35,7 +35,7 @@ export default function LoginPage() {
         <CardTitle>Sign in</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="grid gap-4">
+        <form {...formProps} className="grid gap-4">
           <Field label="Email" name="email" type="email" autoComplete="email" required />
           <Field
             label="Password"

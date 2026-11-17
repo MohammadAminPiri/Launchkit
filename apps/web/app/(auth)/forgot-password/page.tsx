@@ -17,7 +17,7 @@ import { useSubmit } from "@/lib/use-submit";
 
 export default function ForgotPasswordPage() {
   const [sent, setSent] = useState(false);
-  const { onSubmit, error, pending } = useSubmit(async (fields) => {
+  const { formProps, error, pending } = useSubmit(async (fields) => {
     await api("/auth/forgot-password", { body: fields });
     setSent(true);
   });
@@ -34,7 +34,7 @@ export default function ForgotPasswordPage() {
       </CardHeader>
       {!sent && (
         <CardContent>
-          <form onSubmit={onSubmit} className="grid gap-4">
+          <form {...formProps} className="grid gap-4">
             <Field label="Email" name="email" type="email" autoComplete="email" required />
             <FormError error={error} />
             <Button type="submit" disabled={pending}>
