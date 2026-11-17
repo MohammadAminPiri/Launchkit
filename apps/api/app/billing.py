@@ -64,7 +64,7 @@ def create_portal_url(org: Organization) -> str:
     if org.stripe_customer_id is None:
         raise api_error(409, "no_billing_account", "This organization has never subscribed.")
     session = stripe_client().v1.billing_portal.sessions.create(
-        params={"customer": org.stripe_customer_id, "return_url": BILLING_URL}
+        params={"customer": org.stripe_customer_id, "return_url": f"{BILLING_URL}?portal=return"}
     )
     return session.url
 

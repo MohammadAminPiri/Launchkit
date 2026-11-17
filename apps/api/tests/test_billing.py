@@ -57,7 +57,10 @@ def test_portal_needs_an_existing_customer(signup, fake_stripe, db):
     assert _portal(ada).json() == {"url": "https://billing.stripe.test/portal"}
     assert fake_stripe.calls[-1] == (
         "portal.create",
-        {"customer": "cus_123", "return_url": f"{settings.app_url}/dashboard/billing"},
+        {
+            "customer": "cus_123",
+            "return_url": f"{settings.app_url}/dashboard/billing?portal=return",
+        },
     )
 
 

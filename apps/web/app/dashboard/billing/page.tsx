@@ -36,19 +36,21 @@ export default function BillingPage() {
   const plan = details.data?.plan;
   const reloadDetails = details.reload;
 
-  // Back from Stripe Checkout. The plan changes when Stripe's webhook reaches the
-  // API, usually within a second or two, so re-check until it does (30 s at most).
-  const justPaid = useSearchParams().get("checkout") === "success";
-  const waiting = justPaid && plan === "free";
+  // Back from Stripe (?checkout=success or ?portal=return). Whatever was done there
+  // reaches the API through a webhook, usually within a second or two but possibly
+  // after this page has loaded. So re-check for a while instead of showing old data.
+  const params = useSearchParams();
+  const backFromStripe = params.has("checkout") || params.has("portal");
+  const waiting = params.get("checkout") === "success" && plan === "free";
   useEffect(() => {
-    if (!waiting) return;
+    if (!backFromStripe) return;
     const poll = setInterval(reloadDetails, 1500);
     const giveUp = setTimeout(() => clearInterval(poll), 30_000);
     return () => {
       clearInterval(poll);
       clearTimeout(giveUp);
     };
-  }, [waiting, reloadDetails]);
+  }, [backFromStripe, reloadDetails]);
 
   // Keep the sidebar and overview (which read the session) in step with this page.
   useEffect(() => {
