@@ -21,7 +21,14 @@ Email = Annotated[
 ]
 # The upper bound keeps argon2 from being fed megabytes.
 Password = Annotated[str, StringConstraints(min_length=8, max_length=128)]
-OrgName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+# No control characters: the name is used in an email subject line, where a line
+# break would be a header injection attempt (and makes the send fail).
+OrgName = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[^\x00-\x1f\x7f]+$"
+    ),
+]
 
 
 class RegisterIn(BaseModel):

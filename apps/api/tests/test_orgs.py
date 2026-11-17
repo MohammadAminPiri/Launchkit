@@ -12,6 +12,9 @@ def test_owner_reads_and_renames_the_org(signup):
     assert renamed.json()["name"] == "Analytical Engines"
     assert renamed.json()["slug"] == "ada-s-workspace"  # slug is stable
     assert ada.patch(f"/api/orgs/{ada.org_id}", json={"name": " "}).status_code == 422
+    # Line breaks would end up in an email subject line.
+    injected = {"name": "Acme\nBcc: attacker@example.com"}
+    assert ada.patch(f"/api/orgs/{ada.org_id}", json=injected).status_code == 422
 
 
 def test_orgs_are_invisible_to_non_members(signup, client):
