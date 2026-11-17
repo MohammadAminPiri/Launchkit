@@ -48,6 +48,10 @@ done
 grep -qi "content-security-policy: default-src 'none'" <<<"$api_headers" || fail "API response lacks its CSP"
 grep -qi "^server:" <<<"$web_headers" && fail "Server header is exposed"
 [ "$(curl -sk -o /dev/null -w '%{http_code}' "$URL/api/docs")" = 404 ] || fail "API docs are reachable in production"
+head -c 2000000 /dev/zero > "$ENV_FILE.big"
+big=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$URL/api/stripe/webhook" --data-binary "@$ENV_FILE.big")
+rm -f "$ENV_FILE.big"
+[ "$big" = 413 ] || fail "a 2 MB request body was not refused (got $big)"
 echo ok
 
 step "browser tests against the production build (also fails on any CSP violation)"
@@ -70,7 +74,7 @@ dc up -d api
 wait_for_api
 # Two long-lived containers = two clients with different IP addresses.
 for client in lk-client-a lk-client-b; do
-  docker run -d --name "$client" --network launchkit-prodtest_edge --entrypoint sleep curlimages/curl:latest 300 >/dev/null
+  docker run -d --name "$client" --network launchkit-prodtest_edge --entrypoint sleep curlimages/curl:8.23.0 300 >/dev/null
 done
 login() { # login <client> [extra curl args] -> HTTP status
   local client=$1; shift

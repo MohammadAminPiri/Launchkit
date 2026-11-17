@@ -39,6 +39,11 @@
 	handle @api {
 		# JSON only: nothing in an API response may load or run anything.
 		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+		# Every API body is a small JSON document (or a Stripe event). Refuse anything
+		# large before it reaches the application.
+		request_body {
+			max_size 1MB
+		}
 		reverse_proxy api:8000 {
 			# The API rate-limits by client IP and trusts this header from Caddy.
 			# Always overwrite it with the address of the actual connection, so a
