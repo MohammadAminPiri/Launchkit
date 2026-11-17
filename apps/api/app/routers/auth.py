@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app import email
 from app.config import settings
 from app.db import get_db
-from app.deps import AUTH_LIMIT, api_error, limiter
+from app.deps import AUTH_LIMIT, api_error, limiter, may_email
 from app.models import Membership, Organization, RefreshToken, Role, User
 from app.schemas import EmailIn, LoginIn, RegisterIn, ResetPasswordIn, TokenIn
 from app.security import (
@@ -54,6 +54,8 @@ def _unique_slug(db: Session, name: str) -> str:
 
 
 def _send_verification(background: BackgroundTasks, user: User) -> None:
+    if not may_email(user.email):
+        return
     token = make_token("verify", user.id, VERIFY_TTL)
     background.add_task(
         email.send,
@@ -220,7 +222,7 @@ def forgot_password(
 ) -> None:
     """Always 202 (no account enumeration)."""
     user = _user_by_email(db, body.email)
-    if user is None:
+    if user is None or not may_email(user.email):
         return
     token = make_token("reset", user.id, RESET_TTL, pwd=password_fingerprint(user.password_hash))
     background.add_task(

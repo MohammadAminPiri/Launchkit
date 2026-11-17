@@ -3,6 +3,7 @@
 import uuid
 
 from fastapi import Depends, HTTPException, Request
+from limits import parse
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
@@ -16,6 +17,15 @@ from app.security import ACCESS_COOKIE, password_fingerprint, read_token
 # only trusts from the addresses in FORWARDED_ALLOW_IPS (see .env.example).
 limiter = Limiter(key_func=get_remote_address, storage_uri=settings.rate_limit_storage_uri)
 AUTH_LIMIT = settings.auth_rate_limit
+# Per recipient, whatever IP asks: caps how many verification / reset emails one
+# address can be sent, so the endpoints cannot be used to flood someone's inbox.
+EMAIL_LIMIT = parse("5/hour")
+
+
+def may_email(address: str) -> bool:
+    """Counts one email to `address`; False once the hourly cap is reached. Callers
+    skip the send silently and still answer 202, so nothing is revealed."""
+    return limiter.limiter.hit(EMAIL_LIMIT, "email-to", address)
 
 
 def api_error(status: int, code: str, message: str) -> HTTPException:

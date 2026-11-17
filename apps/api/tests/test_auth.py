@@ -221,3 +221,18 @@ def test_password_reset_kills_access_tokens_immediately(client, outbox):
     client.cookies.clear()
     headers = {"Cookie": f"access_token={stolen_access_token}"}
     assert client.get("/api/me", headers=headers).status_code == 401
+
+
+def test_one_address_cannot_be_flooded_with_emails(client, outbox):
+    _register(client)  # email 1 (verification)
+    for _ in range(10):
+        assert (
+            client.post("/api/auth/resend-verification", json={"email": EMAIL}).status_code == 202
+        )
+        assert client.post("/api/auth/forgot-password", json={"email": EMAIL}).status_code == 202
+        assert _register(client).status_code == 202
+    assert len(outbox) == 5  # the hourly cap per recipient; every answer was still 202
+
+    # Another recipient is unaffected.
+    _register(client, email="someone.else@example.com")
+    assert outbox[-1][0] == "someone.else@example.com"
