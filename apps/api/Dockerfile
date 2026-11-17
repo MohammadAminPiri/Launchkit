@@ -12,7 +12,11 @@ COPY pyproject.toml uv.lock ./
 FROM base AS dev
 RUN uv sync --frozen
 COPY . .
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"]
+# --timeout-keep-alive 65: the proxy in front (Next.js in dev, Caddy in prod) reuses
+# idle connections. uvicorn's default closes them after 5 s, the same moment Node's
+# proxy may reuse one, and that request then fails with "socket hang up" (seen on a
+# Stripe webhook). Keeping connections open longer than the proxy does avoids it.
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65 --reload"]
 
 # --- prod: runtime dependencies only, non-root ---
 FROM base AS prod
@@ -23,4 +27,4 @@ USER app
 EXPOSE 8000
 # Client IPs come from X-Forwarded-For, trusted only from the addresses listed in
 # FORWARDED_ALLOW_IPS (read by uvicorn). One worker: see README before raising it.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65 --proxy-headers"]
