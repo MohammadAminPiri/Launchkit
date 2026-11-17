@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +12,23 @@ from app.config import settings
 from app.db import get_db
 from app.deps import check_origin, limiter
 from app.routers import auth, billing, me, orgs, webhooks
+
+
+class NoQueryStringsInAccessLog(logging.Filter):
+    """uvicorn's access log prints the full request target, query string included.
+    Query strings can carry secrets (a token, or a password sent to the wrong place by
+    a broken client), and logs are kept, shipped and read far more widely than the
+    database. This drops everything after "?" before the line is written."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        # uvicorn passes (client, method, path_with_query, http_version, status).
+        if isinstance(record.args, tuple) and len(record.args) == 5:
+            client, method, target, version, status = record.args
+            record.args = (client, method, str(target).split("?", 1)[0], version, status)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(NoQueryStringsInAccessLog())
 
 # Interactive docs are a dev convenience; they stay off in production.
 app = FastAPI(
