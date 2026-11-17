@@ -155,6 +155,13 @@ def login(
         raise api_error(401, "invalid_credentials", "Wrong email or password.")
     if user.email_verified_at is None:
         raise api_error(403, "email_not_verified", "Verify your email before signing in.")
+    # Housekeeping: drop this user's expired refresh tokens so the table does not
+    # grow forever. Used-but-unexpired rows stay; reuse detection needs them.
+    db.execute(
+        delete(RefreshToken).where(
+            RefreshToken.user_id == user.id, RefreshToken.expires_at <= datetime.now(UTC)
+        )
+    )
     _start_session(db, response, user)
     db.commit()
 

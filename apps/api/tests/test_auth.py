@@ -1,7 +1,7 @@
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.config import settings
 from app.deps import limiter
@@ -236,3 +236,11 @@ def test_one_address_cannot_be_flooded_with_emails(client, outbox):
     # Another recipient is unaffected.
     _register(client, email="someone.else@example.com")
     assert outbox[-1][0] == "someone.else@example.com"
+
+
+def test_login_prunes_expired_refresh_tokens(client, outbox, db):
+    _signed_in(client, outbox)
+    db.execute(update(RefreshToken).values(expires_at=datetime.now(UTC) - timedelta(days=1)))
+    db.commit()
+    assert _login(client).status_code == 204
+    assert db.scalar(select(func.count()).select_from(RefreshToken)) == 1  # only the new one
