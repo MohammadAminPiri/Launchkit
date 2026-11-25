@@ -2,6 +2,7 @@
   "name": "launchkit-web",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,7 +11,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
-    "e2e:stripe": "STRIPE_LIVE=1 playwright test"
+    "e2e:stripe": "STRIPE_LIVE=1 playwright test",
+    "docs:screenshots": "node scripts/capture-docs.mjs screenshots",
+    "docs:gif": "node scripts/capture-docs.mjs gif"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
